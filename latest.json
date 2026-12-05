@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "windows": {
+    "version": "1.0.108",
+    "url": "https://github.com/rjongs88-lgtm/frevimo-site/releases/download/v1.0.108/Frevimo-Setup-1.0.108-x64.exe",
+    "sha256": "fe36beba885e1f4c907315700d156fd4433706e2c159d9b109c9d0f68e156a4f",
+    "size": 158751250,
+    "notes": [
+      "새 버전이 나오면 프레비모가 알려 주고, 받아서 깔고 다시 켭니다",
+      "인물 구도에 「뒷모습」이 생겼습니다"
+    ]
+  },
+  "mac": {
+    "version": "1.0.101",
+    "page": "https://rjongs88-lgtm.github.io/frevimo-site/",
+    "notes": []
+  }
+}
