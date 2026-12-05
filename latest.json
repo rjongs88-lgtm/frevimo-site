@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "windows": {
-    "version": "1.0.110",
-    "url": "https://github.com/rjongs88-lgtm/frevimo-site/releases/download/v1.0.110/Frevimo-Setup-1.0.110-x64.exe",
-    "sha256": "204f8b3cb9c17a6db0eeb92791596ab2f37782f81ccf4a5a9c71a8b434724dd8",
-    "size": 158752941,
+    "version": "1.0.111",
+    "url": "https://github.com/rjongs88-lgtm/frevimo-site/releases/download/v1.0.111/Frevimo-Setup-1.0.111-x64.exe",
+    "sha256": "38b472bc4d37c3aa1c857c7c0dc5a3011fbbe462e5f944f2b514c102790f8b82",
+    "size": 158757079,
     "notes": [
-      "바로 재생할 수 없는 영상을 넣으면 필요한 도구를 프레비모가 직접 받아 바꿔 가져옵니다. 끝까지 읽히지 않는 영상은 읽히는 데까지만 가져올 수 있습니다."
+      "「앞으로도 이렇게 할까요?」 카드가 제대로 나오고, 보내는 글의 파일 경로·이름을 더 꼼꼼히 가립니다. B롤에서 고른 도구와 모델이 껐다 켜도 남습니다."
     ]
   },
   "mac": {
