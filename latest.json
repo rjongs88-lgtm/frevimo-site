@@ -1,13 +1,12 @@
 {
   "schema": 1,
   "windows": {
-    "version": "1.0.108",
-    "url": "https://github.com/rjongs88-lgtm/frevimo-site/releases/download/v1.0.108/Frevimo-Setup-1.0.108-x64.exe",
-    "sha256": "fe36beba885e1f4c907315700d156fd4433706e2c159d9b109c9d0f68e156a4f",
-    "size": 158751250,
+    "version": "1.0.109",
+    "url": "https://github.com/rjongs88-lgtm/frevimo-site/releases/download/v1.0.109/Frevimo-Setup-1.0.109-x64.exe",
+    "sha256": "c955ec820d7be945433f7deabe63843715ebc61627bedd845d891fb5cea312a3",
+    "size": 158748862,
     "notes": [
-      "새 버전이 나오면 프레비모가 알려 주고, 받아서 깔고 다시 켭니다",
-      "인물 구도에 「뒷모습」이 생겼습니다"
+      "Node.js가 없는 PC에서도 AI 프로그램 「설치하기」가 됩니다"
     ]
   },
   "mac": {
