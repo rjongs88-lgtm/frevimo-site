@@ -6,9 +6,11 @@ const loginCode=new URLSearchParams(location.search).get('code')
 if (location.search || location.hash) history.replaceState(null,'',location.pathname)
 const el = (tag,text) => {const node=document.createElement(tag); if (text!==undefined) node.textContent=text; return node}
 const button = (text,action) => {const b=el('button',text); b.type='button'; b.onclick=action; return b}
+
 // Install the configured HTTP and WebSocket origins before loading the SDK or reading a session.
 const backend=new URL(config.supabaseUrl)
-if (backend.protocol!=='https:' && !(backend.protocol==='http:' && ['127.0.0.1','localhost','[::1]'].includes(backend.hostname))) {
+const isLocalBackend=backend.protocol==='http:' && ['127.0.0.1','localhost','[::1]'].includes(backend.hostname)
+if (backend.protocol!=='https:' && !isLocalBackend) {
   say('프레비모 서버 주소를 확인해 주세요.')
   throw new Error('Invalid server address')
 }
@@ -16,6 +18,12 @@ const policy=el('meta')
 policy.httpEquiv='Content-Security-Policy'
 policy.content=$('page-policy').content+`; default-src 'none'; connect-src ${backend.origin} ${backend.origin.replace(/^http/,'ws')}`
 document.head.append(policy)
+
+// Register the minimal installability-only service worker (no fetch interception, no caching).
+if ('serviceWorker' in navigator && (location.protocol==='https:' || ['127.0.0.1','localhost','[::1]'].includes(location.hostname))) {
+  void navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{})
+}
+
 await new Promise((resolve,reject)=>{
   const sdk=el('script')
   sdk.src='./vendor/supabase-2.107.0.js'
@@ -26,15 +34,106 @@ await new Promise((resolve,reject)=>{
 const db = globalThis.supabase.createClient(config.supabaseUrl,config.anonKey,{auth:{
   flowType:'pkce',detectSessionInUrl:false,persistSession:true,autoRefreshToken:true,storageKey:'frevimo-remote-auth',
 }})
-let user=null, loginSession=null, selected=null, connected=false, generation=0, out=null, wake=null, outputReady=false
-let seq=0, busy=false, rerun=false, syncPending=false, listCache='', nextWatch=0
-const shown=new Map()
-const matches=g=>g===generation && !!selected
+
+const RTC_ICE_SERVERS=isLocalBackend ? [] : [{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']}]
+const LIVE_FALLBACK_TEXT='이 통신망에서는 실시간 화면을 볼 수 없어요. 그림으로 보여 드릴게요.'
+const LIVE_CONNECT_TIMEOUT_MS=10000
+const INSTALL_DISMISS_KEY='frevimo-remote-install-dismissed'
 const lastPcKey='frevimo-remote-last-pc'
 const reconnecting='집 PC와 다시 잇는 중이에요.'
 const pcOff='집 PC의 원격 조작이 꺼져 있어요. PC에서 「원격 조작 받기」를 켜 주세요.'
 const restartWindow=90000
+
+let user=null, loginSession=null, selected=null, connected=false, generation=0, out=null, wake=null, outputReady=false, wakeReady=false
+let seq=0, busy=false, rerun=false, syncPending=false, listCache='', nextWatch=0
 let remembered=null, missing=''
+
+// Live screen + fallback state
+let viewEnabled=true, watchConfirmed=false, watchSeq=0, livePc=null, liveStreamId=null, liveActive=false, fallbackMode=false, windowHidden=false
+let liveTimer=null, disconnectTimer=null, stopRetryTimer=null, stopAckStream=null, pendingIce=[], soundOn=false, soundChosenByUser=false, hasAudioTrack=false
+
+// Timeline summary & manual editing state
+let timeline=null, selectedClipId=null, rippleOn=false, pxPerSec=40, editBusy=false
+
+const shown=new Map()
+const matches=g=>g===generation && !!selected
+
+// ---- PWA install prompt & KakaoTalk in-app browser detection ----
+let deferredInstallPrompt=null
+const isStandalone=()=>window.matchMedia('(display-mode: standalone)').matches || navigator.standalone===true
+function setupBrowserBanners() {
+  const ua=navigator.userAgent || ''
+  const isKakao=/KAKAOTALK/i.test(ua)
+  const isIOS=/iPhone|iPad|iPod/i.test(ua) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1)
+  const isAndroid=/Android/i.test(ua)
+  const isSamsung=/SamsungBrowser/i.test(ua)
+  if (isKakao) {
+    $('kakao-banner').hidden=false
+    if (isAndroid) {
+      const scheme=location.protocol.replace(':','')
+      const intent=`intent://${location.host}${location.pathname}${location.search}#Intent;scheme=${scheme};package=com.android.chrome;end`
+      const link=$('kakao-open-browser')
+      link.href=intent
+      link.hidden=false
+      $('kakao-guide').textContent='위 단추가 열리지 않으면 오른쪽 아래 메뉴(⋮)에서 「다른 브라우저로 열기」를 눌러 주세요.'
+    } else if (isIOS) {
+      $('kakao-guide').textContent='오른쪽 아래 공유 단추(또는 메뉴)에서 「Safari로 열기」를 눌러 주세요.'
+    } else {
+      $('kakao-guide').textContent='브라우저 메뉴에서 「다른 브라우저로 열기」를 눌러 주세요.'
+    }
+    $('kakao-dismiss').onclick=()=>{$('kakao-banner').hidden=true}
+    return
+  }
+  if (isStandalone()) return
+  let dismissed=false
+  try { dismissed=localStorage.getItem(INSTALL_DISMISS_KEY)==='1' } catch { /* ignore */ }
+  if (dismissed) return
+  const banner=$('install-banner'), guide=$('install-guide'), installBtn=$('install-now')
+  if (isIOS) {
+    guide.textContent='아래 공유 단추(□↑)를 누른 뒤 「홈 화면에 추가」를 눌러 주세요.'
+    guide.hidden=false
+  } else if (isSamsung) {
+    guide.textContent='오른쪽 아래 메뉴(≡) → 「현재 페이지 추가」 → 「홈 화면」을 눌러 주세요.'
+    guide.hidden=false
+  } else {
+    guide.textContent='브라우저 메뉴에서 「홈 화면에 추가」 또는 「앱 설치」를 눌러 주세요.'
+    guide.hidden=false
+  }
+  banner.hidden=false
+  $('install-dismiss').onclick=()=>{
+    banner.hidden=true
+    try { localStorage.setItem(INSTALL_DISMISS_KEY,'1') } catch { /* ignore */ }
+  }
+  installBtn.onclick=async()=>{
+    if (!deferredInstallPrompt) return
+    const prompt=deferredInstallPrompt
+    deferredInstallPrompt=null
+    try {
+      await prompt.prompt()
+      const choice=await prompt.userChoice
+      if (choice?.outcome==='accepted') banner.hidden=true
+    } catch { /* ignore */ }
+  }
+  window.addEventListener('beforeinstallprompt',event=>{
+    event.preventDefault()
+    deferredInstallPrompt=event
+    if (!isStandalone()) {
+      let alreadyDismissed=false
+      try { alreadyDismissed=localStorage.getItem(INSTALL_DISMISS_KEY)==='1' } catch { /* ignore */ }
+      if (!alreadyDismissed) {
+        banner.hidden=false
+        installBtn.hidden=false
+        guide.hidden=true
+      }
+    }
+  })
+  window.addEventListener('appinstalled',()=>{
+    banner.hidden=true
+    deferredInstallPrompt=null
+  })
+}
+setupBrowserBanners()
+
 function sessionId(token) {
   try {
     const payload=token.split('.')[1].replaceAll('-','+').replaceAll('_','/')
@@ -69,19 +168,324 @@ async function rpc(name,params={}) {
 }
 function closeChannels() {
   const rooms=[out,wake].filter(Boolean)
-  out=null;wake=null;outputReady=false
+  out=null;wake=null;outputReady=false;wakeReady=false
   return Promise.allSettled(rooms.map(room=>db.removeChannel(room)))
 }
+
+// ---- Live screen & fallback ----
+function updateScreenUi() {
+  const video=$('live-video'), img=$('preview'), overlay=$('screen-overlay')
+  const viewBtn=$('toggle-view'), soundBtn=$('toggle-sound'), retryBtn=$('retry-live')
+  viewBtn.textContent=viewEnabled ? '화면 보기 켬' : '화면 보기 끔'
+  viewBtn.setAttribute('aria-pressed',String(viewEnabled))
+  viewBtn.classList.toggle('active',viewEnabled)
+  soundBtn.hidden=!viewEnabled || !liveActive || !hasAudioTrack
+  soundBtn.textContent=soundOn ? '소리 끄기' : '소리 켜기'
+  soundBtn.setAttribute('aria-pressed',String(soundOn))
+  soundBtn.classList.toggle('active',soundOn)
+  retryBtn.hidden=!viewEnabled || !fallbackMode
+  if (!viewEnabled) {
+    video.hidden=true; img.hidden=true
+    overlay.textContent='화면 보기가 꺼져 있어요. 다시 보려면 「화면 보기 끔」을 눌러 주세요.'
+    overlay.hidden=false
+    $('preview-caption').textContent='화면 보기를 껐어요.'
+    return
+  }
+  if (windowHidden) {
+    overlay.textContent='PC의 프레비모 창이 가려져 있어요.'
+    overlay.hidden=false
+  } else {
+    overlay.hidden=true
+  }
+  if (liveActive) {
+    video.hidden=false
+    img.hidden=true
+    $('preview-caption').textContent=windowHidden ? 'PC의 프레비모 창이 가려져 있어요.' : '실시간 화면을 보고 있어요.'
+  } else {
+    video.hidden=true
+    if (fallbackMode) $('preview-caption').textContent=LIVE_FALLBACK_TEXT
+    else if (img.hidden || !img.getAttribute('src')) $('preview-caption').textContent='실시간 화면을 연결하고 있어요.'
+  }
+}
+function sendRtc(payload) {
+  if (!connected || !selected || !wake || !wakeReady) return
+  void wake.send({type:'broadcast',event:'rtc',payload:{v:1,lease:selected.id,...payload}})
+}
+function stopLive(notifyPc=false) {
+  clearTimeout(liveTimer); liveTimer=null
+  clearTimeout(disconnectTimer); disconnectTimer=null
+  clearTimeout(stopRetryTimer); stopRetryTimer=null
+  const prevStream=liveStreamId
+  liveStreamId=null
+  liveActive=false
+  hasAudioTrack=false
+  pendingIce.length=0
+  if (livePc) {
+    livePc.ontrack=null; livePc.onicecandidate=null; livePc.onconnectionstatechange=null
+    try { livePc.close() } catch { /* already closed */ }
+    livePc=null
+  }
+  const video=$('live-video')
+  if (video.srcObject) {
+    for (const track of video.srcObject.getTracks?.() ?? []) try { track.stop() } catch { /* ignore */ }
+    video.srcObject=null
+  }
+  video.hidden=true
+  if (notifyPc && prevStream) {
+    sendRtc({type:'stop',stream:prevStream})
+    stopAckStream=prevStream
+    stopRetryTimer=setTimeout(()=>{
+      stopRetryTimer=null
+      if (stopAckStream===prevStream && connected && selected && wakeReady) sendRtc({type:'stop',stream:prevStream})
+    },800)
+  } else {
+    stopAckStream=null
+  }
+  updateScreenUi()
+}
+function enterFallback(g,force=false) {
+  if (!matches(g) || !viewEnabled || (!force && liveActive)) return
+  stopLive(true)
+  fallbackMode=true
+  updateScreenUi()
+  void watch()
+}
+function maybeStartLive(g) {
+  if (!matches(g) || !connected || !outputReady || !wakeReady || !watchConfirmed || document.hidden || !viewEnabled || fallbackMode) return
+  if (liveStreamId || livePc) return
+  if (typeof RTCPeerConnection==='undefined') { enterFallback(g,true); return }
+  stopAckStream=null
+  clearTimeout(stopRetryTimer); stopRetryTimer=null
+  liveStreamId=crypto.randomUUID()
+  pendingIce.length=0
+  clearTimeout(liveTimer)
+  liveTimer=setTimeout(()=>enterFallback(g,false),LIVE_CONNECT_TIMEOUT_MS)
+  updateScreenUi()
+  sendRtc({type:'start',stream:liveStreamId,audio:true})
+}
+async function handleRtc(g,p) {
+  if (!matches(g)) return
+  if (p.type==='window') {
+    windowHidden=p.hidden===true
+    updateScreenUi()
+    return
+  }
+  if (p.type==='bye') {
+    if (p.stream && p.stream===stopAckStream) {
+      stopAckStream=null
+      clearTimeout(stopRetryTimer); stopRetryTimer=null
+    }
+    if (!p.stream || p.stream===liveStreamId) {
+      stopLive(false)
+      if (viewEnabled && !document.hidden && !fallbackMode && !$('preview').getAttribute('src')) {
+        $('preview-caption').textContent='편집 화면을 기다리고 있어요.'
+      }
+    }
+    return
+  }
+  if (!viewEnabled || document.hidden || fallbackMode || !liveStreamId || p.stream!==liveStreamId) return
+  if (p.type==='offer' && typeof p.sdp==='string') {
+    if (livePc) { try { livePc.close() } catch {} }
+    const streamId=liveStreamId
+    const pc=new RTCPeerConnection({iceServers:RTC_ICE_SERVERS})
+    livePc=pc
+    const mediaStream=new MediaStream()
+    const video=$('live-video')
+    pc.ontrack=event=>{
+      if (livePc!==pc || !matches(g)) return
+      const incoming=event.streams?.[0]
+      if (incoming) {
+        for (const track of incoming.getTracks()) {
+          if (!mediaStream.getTrackById(track.id)) mediaStream.addTrack(track)
+        }
+      } else if (event.track && !mediaStream.getTrackById(event.track.id)) {
+        mediaStream.addTrack(event.track)
+      }
+      hasAudioTrack=mediaStream.getAudioTracks().length>0
+      video.srcObject=mediaStream
+      video.muted=!soundOn
+      void video.play().catch(()=>{})
+      const markReady=()=>{
+        if (livePc!==pc || !matches(g)) return
+        if (video.videoWidth>0 && video.videoHeight>0) {
+          liveActive=true
+          clearTimeout(liveTimer); liveTimer=null
+          updateScreenUi()
+        }
+      }
+      video.onloadeddata=markReady
+      video.onplaying=markReady
+      video.onresize=markReady
+      markReady()
+      updateScreenUi()
+    }
+    pc.onicecandidate=event=>{
+      if (livePc!==pc || !matches(g)) return
+      const candidate=event.candidate ? event.candidate.toJSON() : null
+      sendRtc({type:'ice',stream:streamId,candidate:candidate ? {
+        candidate:candidate.candidate ?? '',
+        sdpMid:candidate.sdpMid ?? null,
+        sdpMLineIndex:candidate.sdpMLineIndex ?? null,
+        usernameFragment:candidate.usernameFragment ?? null,
+      } : null})
+    }
+    pc.onconnectionstatechange=()=>{
+      if (livePc!==pc || !matches(g)) return
+      if (pc.connectionState==='connected') {
+        clearTimeout(disconnectTimer); disconnectTimer=null
+      } else if (pc.connectionState==='failed' || pc.connectionState==='closed') {
+        enterFallback(g,true)
+      } else if (pc.connectionState==='disconnected') {
+        clearTimeout(disconnectTimer)
+        disconnectTimer=setTimeout(()=>{
+          disconnectTimer=null
+          if (livePc===pc && pc.connectionState!=='connected') enterFallback(g,true)
+        },4000)
+      }
+    }
+    try {
+      await pc.setRemoteDescription({type:'offer',sdp:p.sdp})
+      if (livePc!==pc || !matches(g)) return
+      const queued=pendingIce.splice(0)
+      for (const candidate of queued) {
+        try { await pc.addIceCandidate(candidate ?? undefined) } catch { /* ignore */ }
+      }
+      const answer=await pc.createAnswer()
+      if (livePc!==pc || !matches(g) || !answer.sdp) return
+      await pc.setLocalDescription(answer)
+      sendRtc({type:'answer',stream:streamId,sdp:answer.sdp})
+    } catch {
+      if (livePc===pc) enterFallback(g,true)
+    }
+    return
+  }
+  if (p.type==='ice') {
+    if (!livePc || !livePc.remoteDescription) {
+      if (pendingIce.length<64) pendingIce.push(p.candidate ?? null)
+      return
+    }
+    try { await livePc.addIceCandidate(p.candidate ?? undefined) } catch { /* ignore */ }
+  }
+}
+
+// ---- Timeline summary & manual edits ----
+function fmtTime(seconds) {
+  const s=Math.max(0,Math.floor(Number.isFinite(seconds)?seconds:0))
+  const m=Math.floor(s/60), r=s%60
+  return m+':'+(r<10?'0'+r:String(r))
+}
+function updatePlaybackUi() {
+  const dur=timeline?.duration ?? 0
+  const cur=timeline?.time ?? 0
+  const playing=!!timeline?.playing
+  $('play-toggle').textContent=playing ? '멈춤' : '재생'
+  $('timeline-clock').textContent=fmtTime(cur)+' / '+fmtTime(dur)
+  const playhead=$('timeline-playhead')
+  playhead.style.left=Math.round(Math.max(0,Math.min(dur,cur))*pxPerSec)+'px'
+}
+function updateEditControls() {
+  const t=timeline
+  const clip=t?.clips?.find(c=>c.id===selectedClipId) ?? null
+  if (selectedClipId && !clip) selectedClipId=null
+  const aiBusy=!!t?.aiBusy
+  $('timeline-busy').hidden=!aiBusy
+  $('edit-split').disabled=editBusy || aiBusy || !t || t.clips.length===0
+  $('edit-delete').disabled=editBusy || aiBusy || !clip
+  $('edit-undo').disabled=editBusy || aiBusy || !t?.canUndo
+  $('edit-redo').disabled=editBusy || aiBusy || !t?.canRedo
+  const rippleBtn=$('edit-ripple')
+  rippleBtn.textContent=rippleOn ? '빈 곳 당기기 켬' : '빈 곳 당기기 끔'
+  rippleBtn.setAttribute('aria-pressed',String(rippleOn))
+  if (clip) {
+    const kindLabel=({video:'영상',audio:'소리',image:'사진',text:'자막',graphic:'그래픽'})[clip.kind] ?? '조각'
+    $('timeline-selection').textContent=`고른 조각: [${kindLabel}] ${clip.name} (${fmtTime(clip.start)} · ${clip.duration.toFixed(1)}초)`
+  } else {
+    $('timeline-selection').textContent='띠를 누르면 그 자리로 이동하고, 조각을 누르면 골라져요.'
+  }
+  const capForm=$('caption-editor'), capInput=$('caption-input')
+  if (clip && clip.kind==='text') {
+    capForm.hidden=false
+    if (document.activeElement!==capInput) capInput.value=clip.text ?? clip.name ?? ''
+  } else {
+    capForm.hidden=true
+  }
+}
+function renderTimeline(summary) {
+  timeline=summary
+  selectedClipId=summary.selectedId ?? null
+  $('timeline-title').textContent=summary.sequenceName || '타임라인'
+  const dur=Math.max(summary.duration || 0, 1)
+  const viewWidth=Math.max(300, $('timeline-scroll').clientWidth || 340)
+  pxPerSec=Math.max(24, Math.min(80, Math.round(viewWidth / Math.min(dur, 12))))
+  const totalWidth=Math.max(viewWidth, Math.ceil(dur * pxPerSec) + 24)
+  const strip=$('timeline-strip')
+  strip.style.width=totalWidth+'px'
+
+  // Ruler ticks
+  const ruler=$('timeline-ruler')
+  ruler.replaceChildren()
+  const step=pxPerSec >= 50 ? 2 : pxPerSec >= 30 ? 5 : 10
+  for (let s=0; s<=dur; s+=step) {
+    const tick=el('span',fmtTime(s))
+    tick.className='tl-tick'
+    tick.style.left=Math.round(s*pxPerSec)+'px'
+    ruler.append(tick)
+  }
+
+  // Assign non-overlapping visual rows inside the compact horizontal strip so every track's clips stay tappable.
+  const clipsBox=$('timeline-clips')
+  clipsBox.replaceChildren()
+  const rowEnds=[]
+  const placed=[]
+  for (const c of summary.clips) {
+    let lane=rowEnds.findIndex(end=>end<=c.start+0.001)
+    if (lane===-1) { lane=rowEnds.length; rowEnds.push(0) }
+    rowEnds[lane]=c.start+c.duration
+    placed.push({clip:c,lane})
+  }
+  const rows=Math.max(1,rowEnds.length)
+  clipsBox.style.height=(rows*42+8)+'px'
+  for (const {clip:c,lane} of placed) {
+    const btn=el('button',c.kind==='text' ? (c.text || c.name) : c.name)
+    btn.type='button'
+    btn.className=`tl-clip tl-kind-${c.kind}${c.id===selectedClipId?' selected':''}`
+    btn.dataset.clipId=c.id
+    btn.style.left=Math.round(c.start*pxPerSec)+'px'
+    btn.style.width=Math.max(24,Math.round(c.duration*pxPerSec))+'px'
+    btn.style.top=(lane*42+4)+'px'
+    btn.title=`${c.name} (${fmtTime(c.start)} ~ ${fmtTime(c.start+c.duration)})`
+    btn.onclick=event=>{
+      event.stopPropagation()
+      const next=selectedClipId===c.id ? null : c.id
+      selectedClipId=next
+      for (const node of clipsBox.querySelectorAll('.tl-clip')) node.classList.toggle('selected',node.dataset.clipId===selectedClipId)
+      updateEditControls()
+      void runEdit({action:'select',clipId:selectedClipId})
+    }
+    clipsBox.append(btn)
+  }
+  updatePlaybackUi()
+  updateEditControls()
+}
+
 function clearRoom(keepPc=false) {
   generation++
+  watchSeq++
   missing=''
   if (!keepPc && loginSession) rememberPc(null)
+  stopLive(false)
+  watchConfirmed=false; fallbackMode=false; windowHidden=false
   selected=null; connected=false; seq=0; syncPending=false; nextWatch=0
+  timeline=null; selectedClipId=null; editBusy=false
   void closeChannels()
   shown.clear(); $('chat').replaceChildren()
-  $('preview').removeAttribute('src'); $('preview').hidden=true; $('preview-caption').textContent='편집 화면을 기다리고 있어요.'
+  $('preview').removeAttribute('src'); $('preview').hidden=true; $('preview-caption').textContent='실시간 화면을 연결하고 있어요.'
+  $('screen-overlay').hidden=true; $('retry-live').hidden=true; $('toggle-sound').hidden=true
+  $('timeline-clips').replaceChildren(); $('timeline-ruler').replaceChildren(); $('caption-editor').hidden=true
+  $('timeline-clock').textContent='0:00 / 0:00'; $('timeline-title').textContent='타임라인'
   $('editor').hidden=true; if (!keepPc) $('words').value=''
   $('pcs').replaceChildren();listCache=''
+  exitFullscreenMode()
 }
 function accountView() {
   $('welcome').hidden=!!user; $('disconnect').hidden=!user; $('devices').hidden=!user || !!selected || !!missing
@@ -113,6 +517,46 @@ async function command(kind,body) {
   }
   if (matches(g) && wake?.state==='joined') void wake.send({type:'broadcast',event:'wake',payload:{}})
 }
+async function runPlay(action) {
+  if (!connected || !selected) return
+  if (!timeline?.sessionId || !timeline?.sequenceId) {
+    say('타임라인을 불러오고 있어요. 잠시 뒤 다시 눌러 주세요.')
+    return
+  }
+  if (action==='toggle' && hasAudioTrack && !soundChosenByUser) {
+    soundOn=true
+    $('live-video').muted=false
+    void $('live-video').play().catch(()=>{})
+    updateScreenUi()
+  }
+  try { await command('play',{action,sessionId:timeline.sessionId,sequenceId:timeline.sequenceId}) }
+  catch(e) { say(e.message) }
+}
+async function runEdit(body) {
+  if (!connected || !selected) return
+  if (!timeline?.sessionId || !timeline?.sequenceId || !Number.isInteger(timeline.revision)) {
+    say('타임라인을 불러오고 있어요. 잠시 뒤 다시 눌러 주세요.')
+    return
+  }
+  const mutating=body.action!=='seek' && body.action!=='select'
+  if (mutating) {
+    if (editBusy) return
+    editBusy=true
+    updateEditControls()
+  }
+  try {
+    await command('edit',{
+      ...body,
+      sessionId:timeline.sessionId,
+      sequenceId:timeline.sequenceId,
+      revision:timeline.revision,
+    })
+  }
+  catch(e) { say(e.message) }
+  finally {
+    if (mutating) { editBusy=false; updateEditControls() }
+  }
+}
 async function sync() {
   const g=generation
   if (!outputReady || syncPending || !connected) return
@@ -120,13 +564,35 @@ async function sync() {
   try {await command('sync',{})} catch {if(matches(g)) say('최근 대화를 다시 받는 중이에요.')}
   finally {if(matches(g)) syncPending=false}
 }
-async function watch() {
+async function watch(attempt=0) {
   if (!connected || !selected) return
   const g=generation
+  const on=!document.hidden && viewEnabled
+  const seqNo=++watchSeq
+  if (!on) watchConfirmed=false
+  else nextWatch=Date.now()+10000
   try {
-    await rpc('watch',{p_id:selected.id,p_on:!document.hidden})
-    if (matches(g) && wake?.state==='joined') void wake.send({type:'broadcast',event:'wake',payload:{}})
-  } catch {if(matches(g)) void refresh()}
+    await rpc('watch',{p_id:selected.id,p_on:on})
+    if (!matches(g)) return
+    const latestOn=!document.hidden && viewEnabled
+    if (seqNo!==watchSeq || on!==latestOn) {
+      if (on && !latestOn) void rpc('watch',{p_id:selected.id,p_on:false}).catch(()=>{})
+      return
+    }
+    watchConfirmed=on
+    if (wake?.state==='joined') void wake.send({type:'broadcast',event:'wake',payload:{}})
+    if (on) maybeStartLive(g)
+  } catch {
+    if (!matches(g)) return
+    if (on && seqNo===watchSeq) nextWatch=0
+    if (!on && seqNo===watchSeq && (document.hidden || !viewEnabled) && attempt<2) {
+      setTimeout(()=>{
+        if (matches(g) && seqNo===watchSeq && (document.hidden || !viewEnabled)) void watch(attempt+1)
+      },1000)
+      return
+    }
+    if (seqNo===watchSeq) void refresh()
+  }
 }
 function cardView(c,open) {
   const box=el('fieldset'), read=[]
@@ -183,7 +649,13 @@ function showItem(item) {
 function subscribe(g) {
   const lease=selected.id
   const roomOptions={config:{private:true,broadcast:{self:false}}}
-  wake=db.channel('fr:wake:'+lease,roomOptions).subscribe()
+  const wakeRoom=db.channel('fr:wake:'+lease,roomOptions)
+  wake=wakeRoom
+  wakeRoom.subscribe(status=>{
+    if (!matches(g) || wakeRoom!==wake) return
+    wakeReady=status==='SUBSCRIBED'
+    if (wakeReady && outputReady && watchConfirmed) maybeStartLive(g)
+  })
   const room=db.channel('fr:out:'+lease,roomOptions)
   out=room
   out.on('broadcast',{event:'*'},({event,payload:p})=>{
@@ -193,10 +665,28 @@ function subscribe(g) {
       rememberPc({...selected,retryUntil:Date.now()+restartWindow})
       clearRoom(true);accountView();say(reconnecting);return
     }
+    if (event==='rtc') { void handleRtc(g,p); return }
+    if (event==='timeline' && p.timeline && Array.isArray(p.timeline.clips)) {
+      renderTimeline(p.timeline)
+      return
+    }
+    if (event==='playback' && typeof p.time==='number') {
+      if (timeline) {
+        timeline={...timeline,time:p.time,playing:!!p.playing,duration:typeof p.duration==='number'?p.duration:timeline.duration}
+        if (p.selectedId!==undefined && p.selectedId!==selectedClipId) {
+          selectedClipId=p.selectedId
+          for (const node of $('timeline-clips').querySelectorAll('.tl-clip')) node.classList.toggle('selected',node.dataset.clipId===selectedClipId)
+          updateEditControls()
+        }
+        updatePlaybackUi()
+      }
+      return
+    }
     if (event==='picture') {
-      if (document.hidden || typeof p.data!=='string' || p.data.length>43700 || !/^\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(p.data)) return
+      if (document.hidden || !viewEnabled || liveActive || typeof p.data!=='string' || p.data.length>43700 || !/^\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(p.data)) return
       $('preview').src='data:image/jpeg;base64,'+p.data; $('preview').hidden=false
-      $('preview-caption').textContent='편집 화면 · '+new Date().toLocaleTimeString('ko-KR');return
+      $('preview-caption').textContent=fallbackMode ? LIVE_FALLBACK_TEXT : '편집 화면 · '+new Date().toLocaleTimeString('ko-KR')
+      return
     }
     if (!Number.isSafeInteger(p.seq) || p.seq<seq) return
     if (event==='sync' && Array.isArray(p.items)) {
@@ -219,7 +709,11 @@ function subscribe(g) {
   }).subscribe(status=>{
     if (!matches(g) || room!==out) return
     outputReady=status==='SUBSCRIBED'
-    if (outputReady) {say('집 PC에 연결됐어요.');void sync();void watch()}
+    if (outputReady) {
+      say('집 PC에 연결됐어요.')
+      void sync()
+      void watch().then(()=>{ if (matches(g)) maybeStartLive(g) })
+    }
     else if (status==='CHANNEL_ERROR' || status==='TIMED_OUT' || status==='CLOSED') say(reconnecting)
   })
 }
@@ -255,19 +749,123 @@ async function refresh() {
         else say('집 PC에서 「이 휴대폰 허용」을 눌러 주세요.')
         return
       }
-      connected=true;$('pc-name').textContent=selected.label;$('editor').hidden=false;say('집 PC에 연결됐어요.');subscribe(g)
+      connected=true;$('pc-name').textContent=selected.label;$('editor').hidden=false;say('집 PC에 연결됐어요.');updateScreenUi();subscribe(g)
     } else if ([out,wake].some(room=>room?.state==='closed' || room?.state==='errored')) {
       say(reconnecting)
+      stopLive(false)
       await closeChannels()
       if (!matches(g)) return
       subscribe(g)
     } else if (outputReady && $('status').textContent===reconnecting) {
       say('집 PC에 연결됐어요.')
     }
-    if (Date.now()>=nextWatch && !document.hidden) {nextWatch=Date.now()+10000;void watch()}
+    if (Date.now()>=nextWatch && !document.hidden && viewEnabled) {nextWatch=Date.now()+10000;void watch()}
   } catch {if (g===generation && !missing) say(lastPc()?reconnecting:'집 PC와 연결을 확인하고 있어요.')}
   finally {busy=false;if(rerun){rerun=false;void refresh()}}
 }
+
+// ---- Fullscreen landscape viewer ----
+function exitFullscreenMode() {
+  const stage=$('screen-stage')
+  stage.classList.remove('fullscreen-fallback')
+  $('exit-fullscreen').hidden=true
+  if (document.fullscreenElement===stage) void document.exitFullscreen().catch(()=>{})
+  try { screen.orientation?.unlock?.() } catch { /* ignore */ }
+}
+async function enterFullscreenMode() {
+  const stage=$('screen-stage'), video=$('live-video')
+  if (document.fullscreenElement===stage || stage.classList.contains('fullscreen-fallback')) {
+    exitFullscreenMode()
+    return
+  }
+  if (typeof stage.requestFullscreen==='function') {
+    try {
+      await stage.requestFullscreen()
+      $('exit-fullscreen').hidden=false
+      try { await screen.orientation?.lock?.('landscape') } catch { /* not supported on all browsers */ }
+      return
+    } catch { /* fall through to CSS fullscreen */ }
+  }
+  if (!video.hidden && typeof video.webkitEnterFullscreen==='function') {
+    try { video.webkitEnterFullscreen(); return } catch { /* fall through */ }
+  }
+  stage.classList.add('fullscreen-fallback')
+  $('exit-fullscreen').hidden=false
+  try { await screen.orientation?.lock?.('landscape') } catch { /* ignore */ }
+}
+document.addEventListener('fullscreenchange',()=>{
+  const active=document.fullscreenElement===$('screen-stage')
+  $('exit-fullscreen').hidden=!active && !$('screen-stage').classList.contains('fullscreen-fallback')
+  if (!active) { try { screen.orientation?.unlock?.() } catch { /* ignore */ } }
+})
+
+// ---- UI event wiring ----
+$('toggle-view').onclick=()=>{
+  viewEnabled=!viewEnabled
+  if (!viewEnabled) {
+    watchConfirmed=false
+    stopLive(true)
+    $('preview').hidden=true
+    void watch()
+  } else {
+    fallbackMode=false
+    updateScreenUi()
+    void watch()
+  }
+}
+$('toggle-sound').onclick=()=>{
+  soundOn=!soundOn
+  soundChosenByUser=true
+  const video=$('live-video')
+  video.muted=!soundOn
+  void video.play().catch(()=>{})
+  updateScreenUi()
+}
+$('retry-live').onclick=()=>{
+  fallbackMode=false
+  $('retry-live').hidden=true
+  updateScreenUi()
+  void watch().then(()=>{ if (connected) maybeStartLive(generation) })
+}
+$('toggle-fullscreen').onclick=()=>{ void enterFullscreenMode() }
+$('exit-fullscreen').onclick=()=>{ exitFullscreenMode() }
+
+$('play-start').onclick=()=>{ void runPlay('start') }
+$('play-back').onclick=()=>{ void runPlay('back5') }
+$('play-toggle').onclick=()=>{ void runPlay('toggle') }
+$('play-forward').onclick=()=>{ void runPlay('forward5') }
+
+const seekAtPointer=event=>{
+  if (!timeline) return
+  const rect=$('timeline-strip').getBoundingClientRect()
+  const x=Math.max(0,event.clientX-rect.left)
+  const target=Math.max(0,Math.min(timeline.duration || 0,Number((x/pxPerSec).toFixed(3))))
+  timeline={...timeline,time:target}
+  updatePlaybackUi()
+  void runEdit({action:'seek',time:target})
+}
+$('timeline-strip').onclick=event=>{
+  if (event.target.closest('.tl-clip')) return
+  seekAtPointer(event)
+}
+$('edit-split').onclick=()=>{ void runEdit({action:'split',clipId:selectedClipId}) }
+$('edit-delete').onclick=()=>{
+  if (!selectedClipId) return
+  void runEdit({action:'delete',clipId:selectedClipId,ripple:rippleOn})
+}
+$('edit-ripple').onclick=()=>{
+  rippleOn=!rippleOn
+  updateEditControls()
+}
+$('edit-undo').onclick=()=>{ void runEdit({action:'undo'}) }
+$('edit-redo').onclick=()=>{ void runEdit({action:'redo'}) }
+$('caption-editor').onsubmit=async event=>{
+  event.preventDefault()
+  const text=$('caption-input').value
+  if (!selectedClipId || !text.trim()) return
+  await runEdit({action:'caption',clipId:selectedClipId,text})
+}
+
 $('login').onclick=async()=>{
   const {error}=await db.auth.signInWithOAuth({provider:'kakao',options:{redirectTo:location.origin+location.pathname}})
   if(error) say('카카오 로그인을 열지 못했어요.')
@@ -280,11 +878,12 @@ $('compose').onsubmit=async e=>{
   try {await command('chat',{text});if(field.value.trim()===text) field.value='';say('집 PC에 보냈어요.')}
   catch(err){say(err.message)}finally{send.disabled=false}
 }
-$('change').onclick=()=>{void rpc('watch',{p_id:selected.id,p_on:false}).catch(()=>{});clearRoom();accountView();void refresh()}
+$('change').onclick=()=>{stopLive(true);void rpc('watch',{p_id:selected.id,p_on:false}).catch(()=>{});clearRoom();accountView();void refresh()}
 $('back-to-pcs').onclick=()=>{clearRoom();accountView();void refresh()}
 $('disconnect').onclick=async()=>{
   if (!confirm('이 휴대폰의 허용 기록을 지우고 로그아웃할까요? 다음에 연결할 때 PC에서 다시 허용해 주세요.')) return
   try {
+    stopLive(true)
     await rpc('disconnect')
     clearRoom()
     const {error}=await db.auth.signOut({scope:'local'})
@@ -292,7 +891,17 @@ $('disconnect').onclick=async()=>{
     user=null;accountView()
   } catch {say('연결을 끊지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.')}
 }
-document.addEventListener('visibilitychange',()=>{void watch();if (!document.hidden) {void refresh();void sync()}})
+document.addEventListener('visibilitychange',()=>{
+  if (document.hidden) {
+    watchConfirmed=false
+    stopLive(true)
+    void watch()
+  } else {
+    void watch()
+    void refresh()
+    void sync()
+  }
+})
 window.addEventListener('online',()=>{void refresh();void sync()})
 async function boot() {
   let exchangeFailed=false
