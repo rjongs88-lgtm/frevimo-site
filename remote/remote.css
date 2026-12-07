@@ -1,0 +1,16 @@
+*{box-sizing:border-box} [hidden]{display:none!important}
+:root{color-scheme:light;font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;color:#172831;background:#f5f5ee}
+body{margin:0} main{max-width:650px;margin:auto;padding:24px 18px max(28px,env(safe-area-inset-bottom))}
+header,.heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{border-bottom:2px solid #172831;padding-bottom:14px}.brand{font: bold 32px/1.1 Arial,sans-serif;letter-spacing:-2px}.brand span{color:#ac4d27}
+h1,h2,h3,p,figure{margin:0}h1{font-size:19px}h2{font-size:20px}h3{font-size:16px}
+#status,section,figure,#chat article{margin:16px 0}#status{color:#425c65;font-size:15px;min-height:24px}
+button,input,textarea,select{font:inherit}button{min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid #1f3c44;background:#234b50;color:white;cursor:pointer}
+button:disabled{opacity:.55}button.quiet{color:#234b50;background:transparent}#login{background:#fee500;color:#171717;border-color:#caba29;margin-top:16px}
+#pcs{display:grid;gap:8px;margin:12px 0}#pcs button{text-align:left}figure{background:#19282d;color:#e4eceb;padding:10px;border-radius:10px;text-align:center}
+figure img{max-width:100%;max-height:34vh;display:block;margin:auto}figcaption{font-size:12px;padding:6px}
+article{background:white;border:1px solid #c9d3d0;border-radius:10px;padding:12px;overflow-wrap:anywhere}article.user{margin-left:18%!important;background:#e1ece4}
+article p,section>p{white-space:pre-wrap;line-height:1.6}article small{color:#4b6567}article button{margin:7px 6px 0 0}
+fieldset{border:1px solid #c9d3d0;margin:10px 0;padding:10px;border-radius:6px}fieldset label{display:block;padding:5px 0}
+textarea,input[type=text],select{width:100%;border:1px solid #8da69f;background:white;color:inherit;border-radius:5px;padding:9px}
+#compose{display:grid;gap:8px;margin:16px 0}#compose button{justify-self:end}#disconnect{margin-top:20px}

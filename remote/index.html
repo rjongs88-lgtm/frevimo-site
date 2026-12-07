@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta id="page-policy" http-equiv="Content-Security-Policy" content="script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'">
+<meta name="theme-color" content="#172831"><title>휴대폰 편집 · 프레비모</title>
+<link rel="stylesheet" href="./remote.css">
+<script type="module" src="./app.js"></script>
+</head><body>
+<main>
+<header><span class="brand">frevimo<span>.</span></span><h1>휴대폰 편집</h1></header>
+<p id="status" role="status">로그인을 확인하고 있어요.</p>
+<section id="welcome" hidden><p>집 PC에서 프로젝트를 열고 「원격 조작 받기」를 켜 주세요. 휴대폰에서 보낸 말과 고른 답, PC의 답과 편집 화면이 프레비모 서버를 거쳐요.</p><button id="login">카카오로 로그인</button></section>
+<section id="devices" hidden><h2>내 PC</h2><div id="pcs"></div></section>
+<button class="quiet" id="back-to-pcs" hidden>PC 목록 보기</button>
+<section id="editor" hidden>
+<div class="heading"><h2 id="pc-name">집 PC</h2><button class="quiet" id="change">PC 목록</button></div>
+<figure><img id="preview" alt="집 PC의 편집 미리보기" hidden><figcaption id="preview-caption">편집 화면을 기다리고 있어요.</figcaption></figure>
+<div id="chat" aria-label="원격 편집 대화"></div>
+<form id="compose"><label for="words">편집 부탁하기</label><textarea id="words" maxlength="4000" rows="3" required placeholder="예) 첫 자막을 조금 더 크게 해 줘"></textarea><button>보내기</button></form>
+</section>
+<button class="quiet" id="disconnect" hidden>이 휴대폰 연결 끊기</button>
+</main></body></html>
