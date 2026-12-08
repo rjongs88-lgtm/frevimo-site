@@ -30,6 +30,7 @@ button.chip.active,button.chip[aria-pressed="true"]{background:#234b50;color:#ff
 .exit-fs{position:absolute;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));z-index:3;background:rgba(20,27,31,.82);border-color:rgba(255,255,255,.4);color:#fff;min-height:40px}
 .screen-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-top:6px}
 .screen-caption{font-size:12.5px;color:#3d555e;flex:1 1 180px}
+.relay-note{display:inline-block;font-size:11px;color:#234b50;background:#e1ece9;border:1px solid #a8bdb7;border-radius:999px;padding:1px 7px;white-space:nowrap;vertical-align:middle}
 .screen-actions{display:flex;flex-wrap:wrap;gap:6px}
 
 .editor-body{display:grid;gap:12px;padding-top:8px}

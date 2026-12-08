@@ -36,8 +36,13 @@ const db = globalThis.supabase.createClient(config.supabaseUrl,config.anonKey,{a
 }})
 
 const RTC_ICE_SERVERS=isLocalBackend ? [] : [{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']}]
-const LIVE_FALLBACK_TEXT='이 통신망에서는 실시간 화면을 볼 수 없어요. 그림으로 보여 드릴게요.'
-const LIVE_CONNECT_TIMEOUT_MS=10000
+const LIVE_FALLBACK_DIRECT_TEXT='집 PC와 곧바로 이어지지 못해 그림으로 보여 드려요. 집 PC의 프레비모 → 휴대폰 원격 → 「내 중계 열쇠」를 넣으면 실시간으로 볼 수 있어요.'
+const LIVE_FALLBACK_RELAY_TEXT='중계로도 이어지지 못했어요. 그림으로 보여 드려요.'
+const LIVE_CONNECT_TIMEOUT_MS=15000
+const CF_ICE_URL_RE=/^(stun|turn|turns):(stun|turn)\.cloudflare\.com(?::(\d{1,5}))?(?:\?transport=(udp|tcp))?$/i
+const RELAY_TOKEN_RE=/^[\x21-\x7e]{1,512}$/
+const RELAY_TURN_RE=/^turns?:/i
+const MAX_RELAY_ICE_SERVERS=4, MAX_RELAY_URLS_PER_SERVER=8, MAX_RELAY_TOTAL_URLS=16, MAX_RELAY_URL_LENGTH=256, MAX_RELAY_ICE_BYTES=4096
 const INSTALL_DISMISS_KEY='frevimo-remote-install-dismissed'
 const lastPcKey='frevimo-remote-last-pc'
 const reconnecting='집 PC와 다시 잇는 중이에요.'
@@ -50,7 +55,92 @@ let remembered=null, missing=''
 
 // Live screen + fallback state
 let viewEnabled=true, watchConfirmed=false, watchSeq=0, livePc=null, liveStreamId=null, liveActive=false, fallbackMode=false, windowHidden=false
-let liveTimer=null, disconnectTimer=null, stopRetryTimer=null, stopAckStream=null, pendingIce=[], soundOn=false, soundChosenByUser=false, hasAudioTrack=false
+let offerHadRelay=false, liveRelayed=false
+let liveTimer=null, disconnectTimer=null, stopRetryTimer=null, relayCheckTimer=null, stopAckStream=null, pendingIce=[], soundOn=false, soundChosenByUser=false, hasAudioTrack=false
+
+function isValidCloudflareIceUrl(raw) {
+  if (typeof raw!=='string' || !raw || raw.length>MAX_RELAY_URL_LENGTH) return false
+  const match=CF_ICE_URL_RE.exec(raw)
+  if (!match) return false
+  if (match[3]!==undefined) {
+    const port=Number(match[3])
+    if (!Number.isInteger(port) || port<1 || port>65535) return false
+  }
+  return true
+}
+function filterOfferIceServers(raw) {
+  if (!Array.isArray(raw)) return []
+  const encoder=new TextEncoder(), cleaned=[]
+  let totalUrls=0
+  for (const entry of raw) {
+    if (cleaned.length>=MAX_RELAY_ICE_SERVERS || totalUrls>=MAX_RELAY_TOTAL_URLS) break
+    if (!entry || typeof entry!=='object' || Array.isArray(entry)) continue
+    const rawUrls=typeof entry.urls==='string' ? [entry.urls] : Array.isArray(entry.urls) ? entry.urls : null
+    if (!rawUrls) continue
+    const validUrls=[], seen=new Set()
+    for (const candidate of rawUrls) {
+      if (validUrls.length>=MAX_RELAY_URLS_PER_SERVER || totalUrls+validUrls.length>=MAX_RELAY_TOTAL_URLS) break
+      if (!isValidCloudflareIceUrl(candidate) || seen.has(candidate)) continue
+      seen.add(candidate); validUrls.push(candidate)
+    }
+    if (!validUrls.length) continue
+    const hasTurn=validUrls.some(u=>RELAY_TURN_RE.test(u))
+    const username=typeof entry.username==='string' && RELAY_TOKEN_RE.test(entry.username) ? entry.username : null
+    const credential=typeof entry.credential==='string' && RELAY_TOKEN_RE.test(entry.credential) ? entry.credential : null
+    let urls=validUrls, item
+    if (hasTurn) {
+      if (username && credential) item={urls,username,credential}
+      else {
+        urls=validUrls.filter(u=>!RELAY_TURN_RE.test(u))
+        if (!urls.length) continue
+        item={urls}
+      }
+    } else {
+      item={urls}
+    }
+    if (encoder.encode(JSON.stringify([...cleaned,item])).length>MAX_RELAY_ICE_BYTES) break
+    cleaned.push(item)
+    totalUrls+=urls.length
+  }
+  return cleaned
+}
+const fallbackText=()=>offerHadRelay ? LIVE_FALLBACK_RELAY_TEXT : LIVE_FALLBACK_DIRECT_TEXT
+async function detectLocalRelay(pc,g,retried=false) {
+  if (livePc!==pc || !matches(g) || typeof pc.getStats!=='function') return
+  try {
+    const stats=await pc.getStats()
+    if (livePc!==pc || !matches(g)) return
+    const reports=new Map()
+    stats.forEach((value,key)=>{ if (value && typeof value==='object') reports.set(key,value) })
+    let selectedPair=null
+    for (const report of reports.values()) {
+      if (report.type==='transport' && typeof report.selectedCandidatePairId==='string') {
+        const pair=reports.get(report.selectedCandidatePairId)
+        if (pair) { selectedPair=pair; break }
+      }
+    }
+    if (!selectedPair) {
+      for (const report of reports.values()) {
+        if (report.type==='candidate-pair' && (report.selected===true || (report.nominated===true && report.state==='succeeded'))) {
+          selectedPair=report
+          if (report.selected===true) break
+        }
+      }
+    }
+    if (!selectedPair) {
+      if (!retried) {
+        clearTimeout(relayCheckTimer)
+        relayCheckTimer=setTimeout(()=>{ relayCheckTimer=null; void detectLocalRelay(pc,g,true) },300)
+      }
+      return
+    }
+    const local=typeof selectedPair.localCandidateId==='string' ? reports.get(selectedPair.localCandidateId) : null
+    const remote=typeof selectedPair.remoteCandidateId==='string' ? reports.get(selectedPair.remoteCandidateId) : null
+    if (local?.candidateType==='relay' || remote?.candidateType==='relay') {
+      if (!liveRelayed) { liveRelayed=true; updateScreenUi() }
+    }
+  } catch { /* ignore stats error */ }
+}
 
 // Timeline summary & manual editing state
 let timeline=null, selectedClipId=null, rippleOn=false, pxPerSec=40, editBusy=false
@@ -200,10 +290,19 @@ function updateScreenUi() {
   if (liveActive) {
     video.hidden=false
     img.hidden=true
-    $('preview-caption').textContent=windowHidden ? 'PC의 프레비모 창이 가려져 있어요.' : '실시간 화면을 보고 있어요.'
+    const caption=$('preview-caption')
+    if (windowHidden) {
+      caption.textContent='PC의 프레비모 창이 가려져 있어요.'
+    } else if (liveRelayed) {
+      const note=el('small','중계로 보고 있어요')
+      note.className='relay-note'
+      caption.replaceChildren(document.createTextNode('실시간 화면을 보고 있어요. '),note)
+    } else {
+      caption.textContent='실시간 화면을 보고 있어요.'
+    }
   } else {
     video.hidden=true
-    if (fallbackMode) $('preview-caption').textContent=LIVE_FALLBACK_TEXT
+    if (fallbackMode) $('preview-caption').textContent=fallbackText()
     else if (img.hidden || !img.getAttribute('src')) $('preview-caption').textContent='실시간 화면을 연결하고 있어요.'
   }
 }
@@ -215,9 +314,11 @@ function stopLive(notifyPc=false) {
   clearTimeout(liveTimer); liveTimer=null
   clearTimeout(disconnectTimer); disconnectTimer=null
   clearTimeout(stopRetryTimer); stopRetryTimer=null
+  clearTimeout(relayCheckTimer); relayCheckTimer=null
   const prevStream=liveStreamId
   liveStreamId=null
   liveActive=false
+  liveRelayed=false
   hasAudioTrack=false
   pendingIce.length=0
   if (livePc) {
@@ -256,6 +357,8 @@ function maybeStartLive(g) {
   if (typeof RTCPeerConnection==='undefined') { enterFallback(g,true); return }
   stopAckStream=null
   clearTimeout(stopRetryTimer); stopRetryTimer=null
+  offerHadRelay=false
+  liveRelayed=false
   liveStreamId=crypto.randomUUID()
   pendingIce.length=0
   clearTimeout(liveTimer)
@@ -267,6 +370,11 @@ async function handleRtc(g,p) {
   if (!matches(g)) return
   if (p.type==='window') {
     windowHidden=p.hidden===true
+    updateScreenUi()
+    return
+  }
+  if (p.type==='route' && typeof p.relayed==='boolean' && liveStreamId && p.stream===liveStreamId) {
+    liveRelayed=p.relayed
     updateScreenUi()
     return
   }
@@ -287,7 +395,10 @@ async function handleRtc(g,p) {
   if (p.type==='offer' && typeof p.sdp==='string') {
     if (livePc) { try { livePc.close() } catch {} }
     const streamId=liveStreamId
-    const pc=new RTCPeerConnection({iceServers:RTC_ICE_SERVERS})
+    const relayServers=filterOfferIceServers(p.iceServers)
+    offerHadRelay=relayServers.some(entry=>entry.urls.some(u=>RELAY_TURN_RE.test(u)))
+    liveRelayed=false
+    const pc=new RTCPeerConnection({iceServers:[...RTC_ICE_SERVERS,...relayServers]})
     livePc=pc
     const mediaStream=new MediaStream()
     const video=$('live-video')
@@ -333,6 +444,7 @@ async function handleRtc(g,p) {
       if (livePc!==pc || !matches(g)) return
       if (pc.connectionState==='connected') {
         clearTimeout(disconnectTimer); disconnectTimer=null
+        void detectLocalRelay(pc,g)
       } else if (pc.connectionState==='failed' || pc.connectionState==='closed') {
         enterFallback(g,true)
       } else if (pc.connectionState==='disconnected') {
@@ -474,7 +586,7 @@ function clearRoom(keepPc=false) {
   missing=''
   if (!keepPc && loginSession) rememberPc(null)
   stopLive(false)
-  watchConfirmed=false; fallbackMode=false; windowHidden=false
+  watchConfirmed=false; fallbackMode=false; windowHidden=false; offerHadRelay=false; liveRelayed=false
   selected=null; connected=false; seq=0; syncPending=false; nextWatch=0
   timeline=null; selectedClipId=null; editBusy=false
   void closeChannels()
@@ -685,7 +797,7 @@ function subscribe(g) {
     if (event==='picture') {
       if (document.hidden || !viewEnabled || liveActive || typeof p.data!=='string' || p.data.length>43700 || !/^\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(p.data)) return
       $('preview').src='data:image/jpeg;base64,'+p.data; $('preview').hidden=false
-      $('preview-caption').textContent=fallbackMode ? LIVE_FALLBACK_TEXT : '편집 화면 · '+new Date().toLocaleTimeString('ko-KR')
+      $('preview-caption').textContent=fallbackMode ? fallbackText() : '편집 화면 · '+new Date().toLocaleTimeString('ko-KR')
       return
     }
     if (!Number.isSafeInteger(p.seq) || p.seq<seq) return
@@ -809,6 +921,7 @@ $('toggle-view').onclick=()=>{
     void watch()
   } else {
     fallbackMode=false
+    offerHadRelay=false
     updateScreenUi()
     void watch()
   }
@@ -823,6 +936,7 @@ $('toggle-sound').onclick=()=>{
 }
 $('retry-live').onclick=()=>{
   fallbackMode=false
+  offerHadRelay=false
   $('retry-live').hidden=true
   updateScreenUi()
   void watch().then(()=>{ if (connected) maybeStartLive(generation) })
