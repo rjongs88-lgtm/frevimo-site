@@ -1,12 +1,15 @@
 {
   "schema": 1,
   "windows": {
-    "version": "1.0.112",
-    "url": "https://github.com/rjongs88-lgtm/frevimo-site/releases/download/v1.0.112/Frevimo-Setup-1.0.112-x64.exe",
-    "sha256": "5581f0b2dd290443e00c846dc8234bf197161005d76e55a692920281f02a9d91",
-    "size": 158757665,
+    "version": "1.0.122",
+    "url": "https://github.com/rjongs88-lgtm/frevimo-site/releases/download/v1.0.122/Frevimo-Setup-1.0.122-x64.exe",
+    "sha256": "441de902bc6fec2c9cebd9beb808d8025620b7f7be4feceb8fcf7109f64f0acc",
+    "size": 158851015,
     "notes": [
-      "새 버전을 깔려고 「지금 다시 켜기」를 누르면 저장할지 묻지 않고 바로 다시 켜집니다. 하던 작업은 그대로 돌아옵니다."
+      "내보내기가 다시 빨라졌습니다. 영상을 처음부터 끝까지 재생하지 않고 내보냅니다.",
+      "B롤 만들기에 「레퍼런스 영상 따라 하기」가 생겼습니다. 따라 할 영상의 링크를 주면 그 방식으로 만들어 줍니다.",
+      "내보내기 전에 자막이 잘리거나 너무 빨리 지나가는 곳을 미리 찾아 주는 「검수」가 생겼습니다.",
+      "휴대폰으로 PC의 프레비모를 보고 조작할 수 있습니다. 업체별로 편집 방식을 따로 둘 수 있습니다."
     ]
   },
   "mac": {
