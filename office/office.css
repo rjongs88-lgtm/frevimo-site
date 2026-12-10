@@ -49,7 +49,7 @@
 @keyframes of-type { 50% { transform: translateY(1.6%); } }
 @keyframes of-hop { 40% { transform: translateY(-7%); } }
 
-.of-tag { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; font-size: 2.05cqw; line-height: 1.25; font-weight: 700; color: #fff; background: #1b2448; border: 0.3cqw solid #fff; border-radius: 99px; padding: 0.15cqw 1.3cqw 0.15cqw 1cqw; display: inline-flex; align-items: center; gap: 0.7cqw; }
+.of-tag { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; font-size: 2.9cqw; line-height: 1.25; font-weight: 700; color: #fff; background: #1b2448; border: 0.3cqw solid #fff; border-radius: 99px; padding: 0.15cqw 1.3cqw 0.15cqw 1cqw; display: inline-flex; align-items: center; gap: 0.7cqw; }
 .of-tag::before { content: ""; width: 1.2cqw; height: 1.2cqw; border-radius: 50%; background: #3ddc84; }
 .of-tag.busy::before { background: #ffb020; }
 .of-tag.talk::before { background: #4da3ff; }
@@ -59,12 +59,12 @@
 .of-walker.flip img { transform: scaleX(-1); }
 .of-walker .shadow { position: absolute; left: 12%; right: 12%; bottom: -2.5%; height: 7%; border-radius: 50%; background: rgba(60,30,10,.22); }
 
-.bubble { position: absolute; transform: translate(-50%, -100%) scale(0); transform-origin: 50% 100%; transition: transform .18s cubic-bezier(.3,1.6,.5,1); background: #fff; color: #1b2448; border: 0.45cqw solid #1b2448; border-radius: 2cqw; padding: 0.5cqw 1.6cqw; font-size: 2.5cqw; font-weight: 700; white-space: nowrap; z-index: 5; }
+.bubble { position: absolute; transform: translate(-50%, -100%) scale(0); transform-origin: 50% 100%; transition: transform .18s cubic-bezier(.3,1.6,.5,1); background: #fff; color: #1b2448; border: 0.45cqw solid #1b2448; border-radius: 2cqw; padding: 0.6cqw 1.8cqw; font-size: 3.5cqw; font-weight: 700; white-space: nowrap; z-index: 5; }
 .bubble.on { transform: translate(-50%, -100%) scale(1); }
 .bubble::after { content: ""; position: absolute; left: 50%; bottom: -1.5cqw; width: 2cqw; height: 2cqw; background: #fff; border-right: 0.45cqw solid #1b2448; border-bottom: 0.45cqw solid #1b2448; transform: translateX(-50%) rotate(45deg); margin-bottom: 0.2cqw; }
 
-.plate { position: absolute; left: 1.6%; bottom: 2.4%; background: #1b2448; color: #fff; border: 0.4cqw solid #e9b949; border-radius: 1.2cqw; padding: 0.3cqw 1.8cqw; font-size: 3cqw; font-weight: 800; }
-.doing { position: absolute; right: 1.6%; bottom: 2.6%; max-width: 62%; overflow: hidden; text-overflow: ellipsis; background: rgba(255,255,255,.93); color: #1b2448; border: 0.35cqw solid #1b2448; border-radius: 99px; padding: 0.3cqw 1.8cqw; font-size: 2.4cqw; font-weight: 600; white-space: nowrap; }
+.plate { position: absolute; left: 1.6%; bottom: 2.4%; background: #1b2448; color: #fff; border: 0.4cqw solid #e9b949; border-radius: 1.2cqw; padding: 0.4cqw 2cqw; font-size: 4.6cqw; font-weight: 800; }
+.doing { position: absolute; right: 1.6%; bottom: 2.6%; max-width: 66%; overflow: hidden; text-overflow: ellipsis; background: rgba(255,255,255,.93); color: #1b2448; border: 0.35cqw solid #1b2448; border-radius: 99px; padding: 0.4cqw 2cqw; font-size: 3.4cqw; font-weight: 700; white-space: nowrap; }
 
 .office-log { margin: 12px 4px 2px; padding: 0; list-style: none; display: grid; gap: 4px; color: #b9c5f2; font-size: 14px; min-height: 96px; }
 .office-log li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
