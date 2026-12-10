@@ -1,15 +1,16 @@
 {
   "schema": 1,
   "windows": {
-    "version": "1.0.130",
-    "url": "https://github.com/rjongs88-lgtm/frevimo-site/releases/download/v1.0.130/Frevimo-Setup-1.0.130-x64.exe",
-    "sha256": "bb5bef274d1fdaa9379ef1694cfc4950d0d040ef0b283354f7e8cedc1e459cfd",
-    "size": 159186780,
+    "version": "1.0.134",
+    "url": "https://github.com/rjongs88-lgtm/frevimo-site/releases/download/v1.0.134/Frevimo-Setup-1.0.134-x64.exe",
+    "sha256": "9b67607c9cfa8d413eb11e4ea74ab889d7cf3dbcc3dd6bee42bbfc6de8d0b88e",
+    "size": 159212647,
     "notes": [
-      "Ctrl+S를 누르면 묻지 않고 같은 파일에 바로 저장합니다. 30분마다 자동 저장 사본도 남깁니다.",
-      "숫자 칸을 누른 채 위아래로 끌어 값을 바꿀 수 있습니다. 화면에서 손잡이를 끌어 영상을 돌릴 수 있습니다.",
-      "빈틈을 닫으면 다른 트랙의 자막·B롤·효과음도 같이 당겨집니다.",
-      "AI가 카드를 넣을 때 화면을 보고 사람과 카드의 자리를 잡습니다."
+      "힉스필드 로그인이 검은 창 없이 되고, 로그인되면 바로 알아챕니다.",
+      "내보내기가 빨라졌고 남은 시간과 만드는 방식이 보입니다.",
+      "전에 저장한 프로젝트는 Ctrl+S를 눌러도 다시 묻지 않습니다. 폰트에 마우스를 올리면 자막이 미리 바뀌어 보입니다.",
+      "그림을 GPT·제미나이 가운데 무엇으로 만들지 고를 수 있고, 설치한 도구를 다시 찾거나 폴더를 직접 고를 수 있습니다.",
+      "타임라인 마커(M), 트랙별 볼륨, AI가 일하는 중에 말 더하기, 제미나이 목소리 고르기가 들어갔습니다."
     ]
   },
   "mac": {
