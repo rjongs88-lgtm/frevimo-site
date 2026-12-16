@@ -1,11 +1,14 @@
 {
   "schema": 1,
   "windows": {
-    "version": "1.0.142",
-    "url": "https://github.com/rjongs88-lgtm/frevimo-site/releases/download/v1.0.142/Frevimo-Setup-1.0.142-x64.exe",
-    "sha256": "6770d70a38fa5c73f992dad5031a705f0e50fb35ce48b4c7719fad6907d1df7b",
-    "size": 159578731,
+    "version": "1.0.143",
+    "url": "https://github.com/rjongs88-lgtm/frevimo-site/releases/download/v1.0.143/Frevimo-Setup-1.0.143-x64.exe",
+    "sha256": "9f6b73c5d5722137c1fc059fd0381ec59e10f6a3ec7b81c498cc069a23550ed0",
+    "size": 159565937,
     "notes": [
+      "목소리가 많을 때 목소리 목록의 칸이 눌려 이름이 안 보이던 문제를 고쳤습니다.",
+      "프레비모에서 Codex로 한 대화는 채팅을 닫으면 Codex 앱의 대화 목록에 섞이지 않습니다. 이어 가면 앞의 말을 기억합니다.",
+      "AI 채팅의 자주 시키는 말에 카메라 완급(B롤에 맞춰 카메라 위치 조정)을 넣었습니다.",
       "빠르게 내보낼 때 컷 바로 다음 한 장이 검게 나오던 문제를 고쳤습니다.",
       "AI 채팅에서 Codex 모델 목록이 비어 보이던 문제를 고쳤습니다.",
       "AI 프로그램(Claude·Codex·제미나이 등)의 새 버전을 확인하고 알아서 업데이트합니다. 계정 창에서 직접 업데이트하거나 다시 설치할 수도 있습니다.",
