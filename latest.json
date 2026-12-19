@@ -1,11 +1,12 @@
 {
   "schema": 1,
   "windows": {
-    "version": "1.0.146",
-    "url": "https://github.com/rjongs88-lgtm/frevimo-site/releases/download/v1.0.146/Frevimo-Setup-1.0.146-x64.exe",
-    "sha256": "d27336f5efa7fa9a14c2073fb4b5154238abd38506584074f2e9aa8a340c9f93",
-    "size": 159583482,
+    "version": "1.0.147",
+    "url": "https://github.com/rjongs88-lgtm/frevimo-site/releases/download/v1.0.147/Frevimo-Setup-1.0.147-x64.exe",
+    "sha256": "4f52340631ebc347e0eb9a11fcb910133c2f187084839975c40431aa8ecd3180",
+    "size": 159582816,
     "notes": [
+      "타임라인의 재생 헤드(지금 위치를 가리키는 세로줄)가 굵고 또렷해져서 어떤 화면 색에서도 잘 보입니다.",
       "장면 전환이 21가지로 늘었습니다. 블라인드, 카드 뒤집기, 잉크 번지기, 원으로 열기, 지직거리기, 빛 새어 들기, 돌리며 넘기기 같은 전환을 고를 수 있습니다.",
       "타임라인 오른쪽에 소리 크기 막대가 생겼습니다. 재생하는 소리가 얼마나 큰지 0부터 -60까지 눈금으로 보이고, 0을 넘으면 빨간 칸이 켜집니다.",
       "타임라인의 영상을 오른쪽 클릭하면 「프로젝트 미디어에서 보기」와 「폴더에서 보기」로 그 파일이 어디 있는지 바로 찾을 수 있습니다.",
