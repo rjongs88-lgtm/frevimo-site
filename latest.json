@@ -1,11 +1,13 @@
 {
   "schema": 1,
   "windows": {
-    "version": "1.0.143",
-    "url": "https://github.com/rjongs88-lgtm/frevimo-site/releases/download/v1.0.143/Frevimo-Setup-1.0.143-x64.exe",
-    "sha256": "9f6b73c5d5722137c1fc059fd0381ec59e10f6a3ec7b81c498cc069a23550ed0",
-    "size": 159565937,
+    "version": "1.0.145",
+    "url": "https://github.com/rjongs88-lgtm/frevimo-site/releases/download/v1.0.145/Frevimo-Setup-1.0.145-x64.exe",
+    "sha256": "a65f2c65ecdae4351bcbf7a50d2f8b62edf528acacc471c040ea6ff5b7735669",
+    "size": 159577279,
     "notes": [
+      "타임라인 오른쪽에 소리 크기 막대가 생겼습니다. 재생하는 소리가 얼마나 큰지 0부터 -60까지 눈금으로 보이고, 0을 넘으면 빨간 칸이 켜집니다.",
+      "타임라인의 영상을 오른쪽 클릭하면 「프로젝트 미디어에서 보기」와 「폴더에서 보기」로 그 파일이 어디 있는지 바로 찾을 수 있습니다.",
       "목소리가 많을 때 목소리 목록의 칸이 눌려 이름이 안 보이던 문제를 고쳤습니다.",
       "프레비모에서 Codex로 한 대화는 채팅을 닫으면 Codex 앱의 대화 목록에 섞이지 않습니다. 이어 가면 앞의 말을 기억합니다.",
       "AI 채팅의 자주 시키는 말에 카메라 완급(B롤에 맞춰 카메라 위치 조정)을 넣었습니다.",
