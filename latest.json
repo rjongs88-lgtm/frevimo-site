@@ -1,11 +1,12 @@
 {
   "schema": 1,
   "windows": {
-    "version": "1.0.162",
-    "url": "https://github.com/rjongs88-lgtm/frevimo-site/releases/download/v1.0.162/Frevimo-Setup-1.0.162-x64.exe",
-    "sha256": "1a20a65837c109fbd8bfea46ded237ef69df396f292bef3df869e99d98e07e50",
-    "size": 159691243,
+    "version": "1.0.163",
+    "url": "https://github.com/rjongs88-lgtm/frevimo-site/releases/download/v1.0.163/Frevimo-Setup-1.0.163-x64.exe",
+    "sha256": "7a0fbd7d6ba742bbed28319f992e0adf62526e627733cbb355bb59bf260481e3",
+    "size": 159696515,
     "notes": [
+      "이미 깔려 있는 Wan 2.2와 LTX-2.5 파일을 못 찾던 문제를 고쳤습니다. PC에 있는 ComfyUI를 모두 살피고, LTX Desktop이 받아 둔 파일도 찾아 연결할 수 있습니다.",
       "초록·파란 천 앞에서 찍은 영상의 배경색을 뺄 수 있습니다. (클립 속성 → 기본 → 「배경색 빼기」)",
       "내 PC에서 돌리는 영상 AI로 Wan 2.2가 기본으로 들어갔고, LTX-2.5는 「원하면 더 설치」에서 고를 수 있습니다. PC 성능을 보고 맞는 파일과 설정을 골라 줍니다.",
       "안 쓰는 보관 파일을 찾아 휴지통으로 보낼 수 있습니다. (더 보기 → 「저장 공간 정리」)",
