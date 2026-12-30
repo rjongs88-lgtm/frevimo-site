@@ -1,11 +1,13 @@
 {
   "schema": 1,
   "windows": {
-    "version": "1.0.164",
-    "url": "https://github.com/rjongs88-lgtm/frevimo-site/releases/download/v1.0.164/Frevimo-Setup-1.0.164-x64.exe",
-    "sha256": "3894e795fe7a374aefa761ba66c35571e08e5845fef15877d9d18974141ddace",
-    "size": 159696327,
+    "version": "1.0.165",
+    "url": "https://github.com/rjongs88-lgtm/frevimo-site/releases/download/v1.0.165/Frevimo-Setup-1.0.165-x64.exe",
+    "sha256": "757c6f970000459560a7d608d12627ecd4cda0701076d184fd1c36b3f027e761",
+    "size": 159698348,
     "notes": [
+      "새 컴퓨터에 설치하고 처음 켜면, 편집에 필요한 FFmpeg를 알아서 받습니다(약 114MB, 처음 한 번만). 받는 동안에도 편집할 수 있습니다.",
+      "FFmpeg가 없어 소리 파형을 못 그릴 때 그 이유를 알려 주고, 설치가 끝나면 파형이 저절로 나옵니다.",
       "「인트로 넣기」와 「아웃트로 넣기」를 누르면 그 자리에서 파일을 고를 수 있습니다. 고르면 바로 들어가고, 다음부터는 누르기만 하면 됩니다.",
       "AI 채팅이 화면을 가리지 않게 오른쪽에 붙어서 열립니다. 자리를 바꿔 쓰던 분은 그 자리 그대로입니다.",
       "「영상 내보내기」 단추가 늘 보이게 했고, 홈 화면에서 영상을 넣고 AI에게 바로 맡길 수 있습니다.",
