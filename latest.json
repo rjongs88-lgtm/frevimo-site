@@ -1,11 +1,14 @@
 {
   "schema": 1,
   "windows": {
-    "version": "1.0.173",
-    "url": "https://github.com/rjongs88-lgtm/frevimo-site/releases/download/v1.0.173/Frevimo-Setup-1.0.173-x64.exe",
-    "sha256": "84e23e37dae1b688d9e3882c3c858d125ac1ecbf01c5f53f14a2d2fc1635e703",
-    "size": 162523807,
+    "version": "1.0.174",
+    "url": "https://github.com/rjongs88-lgtm/frevimo-site/releases/download/v1.0.174/Frevimo-Setup-1.0.174-x64.exe",
+    "sha256": "442074cb4b857499723148c30b6c407d6a3b0ea16220528dd2bb15f43ae580af",
+    "size": 162524054,
     "notes": [
+      "AI가 배경음악을 잘라서 따로 저장하지 않고 원래 곡을 통째로 넣습니다. 넣은 뒤에도 길이를 늘리거나 다른 부분으로 바꿀 수 있습니다.",
+      "어떤 노래를 쓸지 정하지 않고 배경음악을 부탁하면, AI가 몇 곡을 들려주고 고르게 합니다.",
+      "AI 채팅 설정에서 추론 단계를 고를 수 있습니다. 모델마다 실제로 쓸 수 있는 단계만 나옵니다.",
       "` 키를 누르면 마우스가 올라간 칸(타임라인·미리보기·채팅 등)이 화면 가득 커집니다. 다시 누르거나 Esc를 누르면 돌아옵니다.",
       "AI가 만든 영상과 소리를 한 벌 더 복사하지 않고 그 자리에서 씁니다. 채팅에 붙인 영상과 소리도 원래 자리에서 바로 씁니다.",
       "붙어 있는 클립을 두 개 이상 고르고 Ctrl+D를 누르면 전환이 들어갑니다. 컷마다 뜨던 「＋ 전환」 단추는 없앴습니다.",
